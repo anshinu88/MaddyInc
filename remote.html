@@ -1,0 +1,224 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="theme-color" content="#101115"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Noir Remote · MaddyInc</title><style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{color-scheme:dark;--a:#f2c578;--bg:#111216;--b:rgba(231,219,194,.19);--muted:#abaeb9;--m:clamp(12px,3vw,18px)}
+body{margin:0;color:#f7f4ec;background:#0a0b0f;font:15px/1.45 system-ui,sans-serif;min-height:100dvh;overflow-x:hidden}
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(ellipse at 60% 0%,#28272c 0,transparent 55%),repeating-linear-gradient(120deg,#131418 0px,#131418 1px,transparent 1px,transparent 26px)}
+button,input,select{font:inherit;font-weight:600;border:1px solid var(--b);border-radius:13px;background:#212329;color:inherit;min-height:44px;padding:11px 16px;max-width:100%;touch-action:manipulation}
+button{cursor:pointer;transition:background .15s,transform .15s;color:#faf6ee}
+button:hover:not(:disabled){background:#34363a;border-color:var(--a)}button:active:not(:disabled){transform:scale(.96)}
+input,select{min-width:0;width:100%;background:#101217}
+:focus-visible{outline:3px solid var(--a);outline-offset:3px}
+button:disabled{opacity:.46;cursor:default}
+button.primary,.selected,button.primary:hover:not(:disabled){background:linear-gradient(115deg,#ffedc4,var(--a) 70%,#dbb678);color:#14100d;border-color:#ffecbf60;font-weight:800}
+.primary:disabled{filter:grayscale(.8)}.muted,small,p,label{color:var(--muted)}p{margin:8px 0 15px}a{color:var(--a)}
+h1,h2,h3,h4{margin:0;font-weight:680;letter-spacing:-.04em}h1{font-size:clamp(32px,6vw,54px);line-height:1.06}h2{font-size:25px}h3{font-size:19px}
+.brand{font-family:Georgia,serif;font-weight:500;color:#fff1d6;letter-spacing:.12em;text-transform:uppercase}.eyebrow,small.tag{font:700 11px/1.6 system-ui;letter-spacing:.19em;color:var(--a);text-transform:uppercase}
+.row,header,.spread,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.spread,header{justify-content:space-between}header{margin-bottom:var(--m)}.grow,.actions>*{flex:1}.stack{display:grid;gap:13px}.panel,dialog{background:linear-gradient(135deg,#222327f5,#111217f7 70%);border:1px solid var(--b);border-radius:22px;padding:var(--m);box-shadow:0 15px 50px #0003;min-width:0}
+.logo{background:50% 50% / cover no-repeat;border-radius:19%;width:47px;aspect-ratio:1;background-color:#131313;display:inline-grid;place-items:center;color:var(--a);font-size:28px}.logo:not([style]):before{content:'⚄'}
+[hidden]{display:none!important}
+#toast{position:fixed;z-index:100;bottom:32px;left:50%;translate:-50% 0;background:#fbefd9;color:#211d17;padding:11px 18px;border-radius:16px;box-shadow:0 6px 24px #000b;width:max-content;max-width:90%;font-weight:650;pointer-events:none}
+i{display:inline-block;width:10px;height:10px;background:var(--c,var(--a));border-radius:50%;margin-right:7px;box-shadow:0 0 10px var(--c,#0000)}
+#colors{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#colors button{font-size:13px;padding:8px 2px}#colors .active{background:color-mix(in srgb,var(--c) 20%,#111);border-color:var(--c)}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition:none!important}}
+main{max-width:550px;padding:18px;margin:auto}#keys,#plan{display:flex;gap:6px}#keys button,#plan b{flex:1;padding:0;text-align:center}#keys button{font:36px/1.4 system-ui}#plan b{font-size:28px;background:#090a0f;border:1px dashed #f0c58077;border-radius:10px;color:var(--a)}#msg{max-width:58%}#pin{letter-spacing:.06em;font-family:monospace;text-transform:uppercase}#state,#saved strong{color:var(--a)}@media(max-width:380px){main{padding:10px}#keys button{font-size:28px}#colors button{font-size:11px}}</style></head><body><main class="stack"><header><div class="row"><div class="logo"></div><div><h2 class="brand">Noir</h2><small class="tag">Remote / 03</small></div></div><span id="state" class="muted">Not linked</span></header>
+<section class="panel stack"><div class="spread"><h3>Pair a table</h3><button id="unlink" hidden>Unlink</button></div>
+<div class="row"><input id="pin" class="grow" maxlength="16" placeholder="12-character code" autocapitalize="characters" aria-label="Table code"><button id="link" class="primary">Connect</button></div>
+<small>On the game device open Settings → Custom dice, then start a private match. Keep the pairing code private.</small></section>
+<section class="panel stack"><div class="spread"><small class="tag">01 / Player</small><small id="turn"></small></div><div id="colors"></div>
+<small class="tag">02 / Sequence</small><div class="actions"><button class="selected" id="one">Next roll</button><button id="six">Next 6 rolls</button></div>
+<div id="plan"></div>
+<div class="spread"><small class="tag">03 / Choose dice</small><button id="undo">Undo</button></div>
+<div id="keys"></div>
+<button id="ok" class="primary">OK · Save sequence</button><div class="spread"><small id="msg" role="status">Waiting for table</small><button id="reset">Clear saved</button></div></section>
+<section class="panel stack"><h3>Saved on the table</h3><div id="saved" class="stack"></div><small>Only the player can roll. The next matching tap uses one number. Empty sequences use random dice. Custom games award no coins or wins.</small></section>
+</main><div id="toast" hidden></div><script src="emblem.js"></script><script>
+const cols=['#fa5d6b','#49d698','#ffc453','#56aaff'],names=['Red','Green','Gold','Blue']
+const safe=new Set([0,8,13,21,26,34,39,47])
+const paths=[[1,6],[2,6],[3,6],[4,6],[5,6],[6,5],[6,4],[6,3],[6,2],[6,1],[6,0],[7,0],[8,0]]
+const spin=([x,y],n)=>n?spin([14-y,x],n-1):[x,y]
+const route=Array.from({length:4},(_,i)=>paths.map(p=>spin(p,i))).flat()
+const jumps={2:23,7:29,16:36,21:42,28:75,35:50,47:68,60:82,73:94,86:98,26:5,32:11,44:18,53:31,59:39,66:45,79:56,88:65,93:70,97:77}
+const cell=n=>{n=Math.max(1,n)-1;let row=Math.floor(n/10);return[row%2?9-n%10:n%10,9-row]}
+const slot=(c,d)=>(13*c+d)%52
+const xy=(c,d,i)=>d<0?spin([1.6+1.8*(i%2),1.6+1.8*Math.floor(i/2)],c):d<=50?route[slot(c,d)]:spin([d-50,7],c)
+const rnd=()=>{let n;do{n=crypto.getRandomValues(new Uint8Array(1))[0]}while(n>=252);return n%6+1}
+const fresh=(kind,seats,ids,custom=false)=>({kind,seats,ids,custom,turn:0,seq:0,sixes:0,rolled:0,last:0,champ:-1,history:[],log:'Roll to begin',pieces:seats.map(()=>kind==='snakes'?[0]:kind==='dash'?[0,-1,-1,-1]:[-1,-1,-1,-1]),stats:seats.map(()=>[0,0,0])})
+function record(g,txt){g.log=txt;g.history.unshift(txt);g.history.length=Math.min(g.history.length,60)}
+function choices(g){
+ if(g.champ>=0||!g.rolled)return []
+ return g.pieces[g.turn].map((p,i)=>g.kind==='snakes'?p+g.rolled<=100?i:-1:p<0?g.rolled===6?i:-1:p+g.rolled<=56?i:-1).filter(i=>i>=0)
+}
+function next(g,bonus){
+ g.rolled=0
+ if(!bonus){g.turn=(g.turn+1)%g.seats.length;g.sixes=0}
+}
+function roll(g,n){
+ if(g.champ>=0||g.rolled||!Number.isInteger(n)||n<1||n>6)return false
+ g.seq++;g.last=g.rolled=n;g.sixes=n===6?g.sixes+1:0
+ let t=g.turn,s=names[g.seats[t]]+' rolled '+n
+ g.stats[t][0]++
+ if(g.sixes===3){record(g,s+' · third six, turn over');next(g,false)}
+ else if(!choices(g).length){record(g,s+' · no move');next(g,n===6)}
+ else record(g,s+' · choose a pawn')
+ return true
+}
+function move(g,i){
+ if(!choices(g).includes(i))return false
+ const t=g.turn,c=g.seats[t],team=g.pieces[t],sn=g.kind==='snakes',n=g.rolled
+ let d=team[i]<0?0:team[i]+n,bonus=n===6,what=names[c]+'  ·  '+n+'  ·  ',detail=d===0?'entered the board':'pawn '+(i+1)+' → '+d
+ g.seq++
+ if(sn){
+   detail='square '+d
+   if(jumps[d]){detail+=(jumps[d]>d?' ↗ ladder to ':' ↘ snake to ')+jumps[d];if(jumps[d]>d)g.stats[t][1]++;d=jumps[d]}
+ }else if(d<51&&!safe.has(slot(c,d))){
+   g.pieces.forEach((ps,j)=>{if(t!==j)ps.forEach((p,k)=>{
+    if(p>=0&&p<=50&&slot(g.seats[j],p)===slot(c,d)){
+     ps[k]=-1;g.stats[t][1]++;bonus=true;detail='captured '+names[g.seats[j]]
+    }
+   })})
+ }else if(d===56){bonus=true;detail='made it home';g.stats[t][2]++}
+ team[i]=d
+ if(sn?d===100:g.stats[t][2]>=(g.kind==='dash'?1:4)){g.champ=t;g.rolled=0;detail+=' · wins!'}
+ else next(g,bonus)
+ record(g,what+detail);return true
+}
+function cpuPick(g){
+ let t=g.turn,c=g.seats[t],score=i=>{
+ const p=g.pieces[t][i],d=p<0?0:p+g.rolled,k=slot(c,d)
+ if(d===56)return 200
+ if(d<51&&!safe.has(k)&&g.pieces.some((pieces,j)=>j!==t&&pieces.some(n=>n>=0&&n<51&&slot(g.seats[j],n)===k)))return 150
+ return (p<0?62:d)+(safe.has(k)?28:0)
+ };return choices(g).sort((a,b)=>score(b)-score(a))[0]
+}
+function newDeck(){return {q:[[],[],[],[]],seen:{}}}
+function schedule(g,deck,msg){
+ if(!g.custom||g.champ>=0||msg.type!=='schedule'||!g.seats.includes(msg.color)||!Array.isArray(msg.plan)||![0,1,6].includes(msg.plan.length)||!msg.plan.every(n=>Number.isInteger(n)&&n>=1&&n<=6)||!Number.isSafeInteger(msg.serial)||msg.serial<1||!/^[0-9a-f]{16}$/.test(msg.from))return false
+ if(msg.serial>(deck.seen[msg.from]||0)){deck.q[msg.color]=msg.plan.slice();deck.seen[msg.from]=msg.serial}
+ return true
+}
+function tapRoll(g,deck,random=rnd){
+ if(g.champ>=0||g.rolled)return false
+ const q=deck.q[g.seats[g.turn]]
+ return roll(g,g.custom&&q.length?q.shift():random())
+}
+const enc=new TextEncoder(),dec=new TextDecoder()
+const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,'0')).join('')
+const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x%32]).join('')
+const clean=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,'')
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem('mi3'+k))??d}catch{return d}}
+const save=(k,v)=>{try{localStorage.setItem('mi3'+k,JSON.stringify(v))}catch{}}
+const myID=read('id',uid());save('id',myID)
+function wire(key,purpose,handler,notify){
+ let socket,tick,stopped=false,heartbeat=0,retry=0,last=0,crypt,url,queue=Promise.resolve(),input=Promise.resolve(),memo=new Set(),started=0
+ async function start(){
+  const mat=await crypto.subtle.importKey('raw',enc.encode(key),'PBKDF2',false,['deriveBits'])
+  const secret=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode('Noir3/'+purpose),hash:'SHA-256',iterations:200000},mat,384))
+  crypt=await crypto.subtle.importKey('raw',secret.slice(0,32),'AES-GCM',false,['encrypt','decrypt'])
+  url='wss://router.metapage.io/'+Array.from(secret.slice(32),b=>b.toString(16).padStart(2,'0')).join('')
+  connect()
+ }
+ function send(data){
+  if(stopped||socket?.readyState!==1)return
+  const peer=socket,body=enc.encode(JSON.stringify({...data,from:myID,at:Date.now()}))
+  queue=queue.then(async()=>{
+   const iv=crypto.getRandomValues(new Uint8Array(12))
+   const buf=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},crypt,body))
+   if(!stopped&&socket===peer&&peer.readyState===1&&buf.length<48000)peer.send('N'+btoa(String.fromCharCode(...iv,...buf)))
+  }).catch(()=>{})
+ }
+ async function receive(str,s){
+  if(typeof str!=='string'||str[0]!=='N'||str.length>66000||memo.has(str.slice(1,17)))return
+  const b=Uint8Array.from(atob(str.slice(1)),c=>c.charCodeAt(0))
+  const m=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},crypt,b.slice(12))))
+  if(stopped||s!==socket||m.from===myID||Math.abs(Date.now()-m.at)>180000||!/^[a-f0-9]{16}$/.test(m.from))return
+  memo.add(str.slice(1,17));if(memo.size>256)memo.delete(memo.values().next().value)
+  last=Date.now();retry=0;notify('Connected')
+  if(m.type==='ping')send({type:'pong'})
+  else if(m.type!=='pong')handler(m)
+ }
+ function connect(){
+  if(stopped||!url)return
+  clearTimeout(tick);if(socket){socket.onclose=null;socket.close()}
+  notify(retry?'Retrying…':'Linking…');started=Date.now()
+  let s=socket=new WebSocket(url)
+  s.onopen=()=>{if(s!==socket||stopped)return;notify('Waiting for device');send({type:'ping'});handler({type:'ready'})}
+  s.onmessage=e=>{input=input.then(()=>receive(e.data,s)).catch(()=>{})}
+  s.onclose=()=>{if(s!==socket||stopped)return;notify('Reconnecting…');tick=setTimeout(connect,Math.min(20000,650*Math.pow(2,retry++))+Math.random()*400)}
+  s.onerror=()=>s.close()
+ }
+ function wake(){
+  if(stopped||!url)return
+  if(socket?.readyState!==1||Date.now()-Math.max(started,last)>25000)connect()
+  else{send({type:'ping'});handler({type:'ready'})}
+ }
+ function vis(){if(!document.hidden)wake()}
+ for(const e of ['online','pageshow'])window.addEventListener(e,wake)
+ document.addEventListener('visibilitychange',vis)
+ heartbeat=setInterval(()=>{
+  if(!socket)return
+  if(socket.readyState===1){send({type:'ping'});const age=Date.now()-Math.max(last,started)
+   if(age>20000)notify('Waiting for device')
+   if(age>50000){retry=1;connect()}
+  }else if(socket.readyState===0&&Date.now()-started>15000)connect()
+ },5000)
+ start().catch(()=>notify('Open on HTTPS'))
+ return {send,close(){stopped=true;clearTimeout(tick);clearInterval(heartbeat);socket?.close();document.removeEventListener('visibilitychange',vis);for(const e of ['online','pageshow'])window.removeEventListener(e,wake)}}
+}
+const el=id=>document.getElementById(id),set=(id,s)=>el(id).textContent=s,html=(id,s)=>el(id).innerHTML=s,show=(id,v)=>el(id).hidden=!v
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const die=['◈','⚀','⚁','⚂','⚃','⚄','⚅']
+const toast=msg=>{set('toast',msg);show('toast',true);clearTimeout(toast.t);toast.t=setTimeout(()=>show('toast',false),3500)}
+const copy=async value=>{try{await navigator.clipboard.writeText(value);toast('Code copied')}catch{prompt('Copy code',value)}}
+let keyName=read('name','Player')
+const colors=()=>cols.map((c,i)=>'<button style="--c:'+c+'" data-color="'+i+'"><i></i>'+names[i]+'</button>').join('')
+function logo(){if(window.emblem)document.querySelectorAll('.logo').forEach(x=>x.style.backgroundImage='url('+window.emblem+')')}
+logo()
+let w,table,active=0,size=1,plan=[],pending=read('pending',null),last=0
+html('colors',colors());html('keys',die.slice(1).map((d,i)=>'<button data-n="'+(i+1)+'" aria-label="'+(i+1)+'">'+d+'</button>').join(''))
+function refresh(){
+ for(const btn of el('colors').children){btn.classList.toggle('active',+btn.dataset.color===active);btn.disabled=!!table&&!table.seats.includes(+btn.dataset.color)}
+ for(const btn of el('keys').children)btn.disabled=plan.length>=size&&size===6
+ html('plan',Array.from({length:size},(_,i)=>'<b>'+(plan[i]||'·')+'</b>').join(''))
+ el('ok').disabled=!!pending||plan.length!==size||!table||!w||table.over
+ el('reset').disabled=!!pending||!w||!table||table.over
+ el('undo').disabled=!plan.length
+ set('turn',table?table.over?'Match ended':names[table.turn]+' to play':'')
+ html('saved',!table?'—':table.seats.map(c=>'<div class="spread"><span><i style="--c:'+cols[c]+'"></i>'+names[c]+'</span><strong>'+(table.q[c].join('  →  ')||'Random')+'</strong></div>').join(''))
+ show('unlink',!!w);el('pin').disabled=!!w;el('link').disabled=!!w
+}
+function switchSize(n){size=n;plan=[];el('one').classList.toggle('selected',size===1);el('six').classList.toggle('selected',size===6);refresh()}
+function sendPlan(arr){
+ if(pending||!w||!table||table.over)return
+ let serial=Math.max(Date.now(),read('serial',0)+1);save('serial',serial)
+ pending={type:'schedule',serial,color:active,plan:arr.slice(),match:table.match}
+ save('pending',pending);set('msg','Sending · waiting for confirmation');w.send(pending);refresh()
+}
+function connect(){
+ let pin=clean(el('pin').value)
+ if(pin.length!==12)return toast('Enter 12 characters')
+ if(pin!==read('remotePin','')){pending=null;save('pending',null)}
+ save('remotePin',pin);el('pin').value=pin
+ w=wire(pin,'remote',m=>{
+ if(m.type==='ready'){w.send({type:'sync'});return}
+ if(m.type!=='deck'||!Array.isArray(m.seats)||!m.q)return
+ if(table&&m.match===table.match&&m.rev<table.rev)return
+ last=Date.now();table=m
+ if(!m.seats.includes(active))active=m.seats[0]
+ if(pending&&pending.match!==m.match){pending=null;save('pending',null);set('msg','Old match ended · draft cleared')}
+ if(pending&&m.accepted>=pending.serial){set('msg',names[pending.color]+(pending.plan.length?' sequence saved':' cleared'));pending=null;save('pending',null);plan=[]}
+ else if(!pending&&el('msg').textContent==='Waiting for table')set('msg','Ready to save')
+ if(pending)w.send(pending)
+ refresh()
+ },s=>set('state',s))
+ refresh()
+}
+el('link').onclick=connect
+el('unlink').onclick=()=>{w?.close();w=table=pending=null;save('remotePin','');save('pending',null);set('state','Not linked');el('pin').value='';set('msg','Waiting for table');plan=[];refresh()}
+el('colors').onclick=e=>{const b=e.target.closest('button');if(b){active=+b.dataset.color;plan=[];refresh()}}
+el('keys').onclick=e=>{if(e.target.dataset.n){if(size===1)plan=[];if(plan.length<size)plan.push(+e.target.dataset.n);refresh()}}
+el('undo').onclick=()=>{plan.pop();refresh()};el('one').onclick=()=>switchSize(1);el('six').onclick=()=>switchSize(6)
+el('reset').onclick=()=>sendPlan([]);el('ok').onclick=()=>sendPlan(plan)
+setInterval(()=>{if(!w)return;w.send({type:'sync'});if(pending&&Date.now()-last<12000)w.send(pending);if(Date.now()-last>15000&&table)set('msg','Waiting for table')},3000)
+el('pin').value=read('remotePin','');if(el('pin').value)connect();refresh()
+</script></body></html>
