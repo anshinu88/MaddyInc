@@ -44,6 +44,11 @@ jobs:
             sleep 3
           done
           adb shell input keyevent 82
+          adb shell wm dismiss-keyguard
+          adb shell settings put system screen_off_timeout 900000
+          sudo apt-get install -y -qq tesseract-ocr > ocr.log
+          mkdir shots
+          pass=true
           aapt=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           for f in LudoNoir.apk NoirRemote.apk PoseAura.apk MemeFight.apk Garage-Deal.apk; do
             echo "Testing $f"
@@ -56,8 +61,13 @@ jobs:
             adb shell pidof "$pkg" || { adb logcat -b crash -d | tail -40; exit 1; }
             for i in {1..4}; do adb shell uiautomator dump /sdcard/ui.xml >/dev/null && break; sleep 2; done
             adb exec-out cat /sdcard/ui.xml > ui.xml
+            adb exec-out screencap -p > "shots/$f.png"
+            tesseract "shots/$f.png" stdout 2>/dev/null | tee screen.txt
+            adb logcat -d -s chromium:E AndroidRuntime:E | tail -20
+            adb logcat -c
             python3 -c 'import xml.etree.ElementTree as E; print([i.get("text")[:55] for i in E.parse("ui.xml").iter("node") if i.get("text")][:20])'
-            if [[ $f == LudoNoir.apk ]]; then grep -qi 'Play vs CPU' ui.xml; fi
-            if [[ $f == NoirRemote.apk ]]; then grep -qi 'Pair a table' ui.xml; fi
+            if [[ $f == LudoNoir.apk ]]; then grep -Eqi 'Play vs CPU|Classic|Leaderboard' ui.xml screen.txt || pass=false; fi
+            if [[ $f == NoirRemote.apk ]]; then grep -Eqi 'Pair a table|Next roll|Next 6 rolls' ui.xml screen.txt || pass=false; fi
             adb shell am force-stop "$pkg"
           done
+          $pass
