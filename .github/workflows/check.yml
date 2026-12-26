@@ -1,0 +1,31 @@
+name: Verify public downloads
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/check.yml']
+    branches: [main]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Download every public package and validate signatures and ZIP
+        run: |
+          set -euo pipefail
+          base=https://anshinu88.github.io/MaddyInc/downloads
+          for f in LudoNoir.apk NoirRemote.apk MemeFight.apk PoseAura.apk Noir-Android.zip SHA256SUMS.txt; do
+            curl -fsSL --retry 2 --max-time 45 -o "$f" -w "$f HTTP %{response_code} %{size_download} bytes\n" "$base/$f"
+          done
+          sha256sum -c SHA256SUMS.txt
+          unzip -q Noir-Android.zip -d extracted
+          cmp LudoNoir.apk extracted/LudoNoir.apk
+          cmp NoirRemote.apk extracted/NoirRemote.apk
+          echo 'Both ZIP entries match the standalone APKs'
+          if curl -fsSL --max-time 40 -o Garage-Deal.apk -w 'Garage-Deal.apk HTTP %{response_code} %{size_download} bytes\n' https://garage-and-deal.smokysmile256.chatgpt.site/Garage-Deal.apk; then
+            sha256sum Garage-Deal.apk
+          else
+            echo '::warning::Garage download failed on this network'
+          fi
+          bt=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          for f in *.apk; do echo "Checking $f"; "$bt" verify --verbose "$f"; done
