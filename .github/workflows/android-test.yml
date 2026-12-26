@@ -23,9 +23,18 @@ jobs:
           set -euo pipefail
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           sdkmanager 'system-images;android-35;google_apis;x86_64' 'emulator' > setup.log
-          echo no | avdmanager create avd -f -n TestPhone -k 'system-images;android-35;google_apis;x86_64'
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -f -n TestPhone --device pixel_6 -k 'system-images;android-35;google_apis;x86_64'
+          if [[ ! -f "$ANDROID_AVD_HOME/TestPhone.ini" ]]; then
+            config=$(find "$HOME" -name TestPhone.ini -print -quit)
+            if [[ -n "$config" ]]; then export ANDROID_AVD_HOME=$(dirname "$config"); fi
+          fi
+          avdmanager list avd
+          emulator -list-avds
           sudo setfacl -m u:$(whoami):rw /dev/kvm || sudo chown "$(whoami)" /dev/kvm
-          emulator -avd TestPhone -no-window -no-audio -gpu swiftshader_indirect -no-boot-anim -no-snapshot -no-metrics -cores 2 > emulator.log 2>&1 &
+          emulator -avd TestPhone -no-window -no-audio -gpu swiftshader -no-boot-anim -no-snapshot -no-metrics -no-skin -cores 2 > emulator.log 2>&1 &
           phone=$!
           trap 'adb emu kill || true' EXIT
           adb start-server
@@ -43,9 +52,9 @@ jobs:
             entry=$(awk -F "'" '/^launchable-activity: name=/{print $2;exit}' app.txt)
             adb install "$f"
             adb shell am start -W -n "$pkg/$entry"
-            sleep 8
+            sleep 12
             adb shell pidof "$pkg" || { adb logcat -b crash -d | tail -40; exit 1; }
-            adb shell uiautomator dump /sdcard/ui.xml >/dev/null || true
+            for i in {1..4}; do adb shell uiautomator dump /sdcard/ui.xml >/dev/null && break; sleep 2; done
             adb exec-out cat /sdcard/ui.xml > ui.xml
             python3 -c 'import xml.etree.ElementTree as E; print([i.get("text")[:55] for i in E.parse("ui.xml").iter("node") if i.get("text")][:20])'
             if [[ $f == LudoNoir.apk ]]; then grep -qi 'Play vs CPU' ui.xml; fi
