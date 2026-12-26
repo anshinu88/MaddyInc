@@ -54,7 +54,7 @@ jobs:
           mkdir shots
           pass=true
           aapt=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
-          for f in LudoNoir.apk NoirRemote.apk PoseAura.apk MemeFight.apk Garage-Deal.apk; do
+          for f in MemeFight.apk LudoNoir.apk NoirRemote.apk PoseAura.apk Garage-Deal.apk; do
             echo "Testing $f"
             "$aapt" dump badging "$f" > app.txt
             pkg=$(awk -F "'" '/^package: name=/{print $2;exit}' app.txt)
@@ -66,8 +66,11 @@ jobs:
             for i in {1..4}; do adb shell uiautomator dump /sdcard/ui.xml >/dev/null && break; sleep 2; done
             adb exec-out cat /sdcard/ui.xml > ui.xml
             for again in {1..3}; do
-              if grep -qiE 'Launcher isn|System UI isn|Process system isn|Viewing full screen' ui.xml; then
+              adb exec-out screencap -p > popup.png
+              tesseract popup.png popup 2>/dev/null
+              if grep -qiE 'Launcher isn|System UI isn|Process system isn|Viewing full screen' ui.xml popup.txt; then
                 coords=$(python3 -c 'import xml.etree.ElementTree as E,re; b=next((x.get("bounds") for x in E.parse("ui.xml").iter("node") if x.get("text","").lower() in ["wait","got it"]),""); a=list(map(int,re.findall("[0-9]+",b))); print((a[0]+a[2])//2,(a[1]+a[3])//2) if a else None')
+                if [[ -z "$coords" ]]; then coords=$(tesseract popup.png stdout tsv 2>/dev/null | awk -F "\t" 'tolower($12)=="wait"{print int($7+$9/2),int($8+$10/2)}'); fi
                 if [[ -n "$coords" ]]; then adb shell input tap $coords; else adb shell input keyevent BACK; fi
                 sleep 3
                 adb shell uiautomator dump /sdcard/ui.xml >/dev/null || true
@@ -81,6 +84,7 @@ jobs:
             python3 -c 'import xml.etree.ElementTree as E; print([i.get("text")[:55] for i in E.parse("ui.xml").iter("node") if i.get("text")][:20])'
             if [[ $f == LudoNoir.apk ]]; then grep -Eqi 'Play vs CPU|Classic|Leaderboard' ui.xml screen.txt || pass=false; fi
             if [[ $f == NoirRemote.apk ]]; then grep -Eqi 'Pair a table|Next roll|Next 6 rolls' ui.xml screen.txt || pass=false; fi
+            if [[ $f == MemeFight.apk ]]; then grep -Eqi 'PLAY NOW|STORY|TRAINING|STYLE SHOP|7 CLEAN|DAILY CLASH' ui.xml screen.txt || pass=false; fi
             adb shell am force-stop "$pkg"
           done
           $pass
