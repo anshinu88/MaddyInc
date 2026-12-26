@@ -1,0 +1,54 @@
+name: Android installation tests
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/android-test.yml']
+permissions: {}
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Download the published builds
+        run: |
+          set -euo pipefail
+          base=https://anshinu88.github.io/MaddyInc/downloads
+          for f in LudoNoir.apk NoirRemote.apk MemeFight.apk PoseAura.apk Noir-Android.zip SHA256SUMS.txt; do curl -fsSL --retry 2 -o "$f" "$base/$f"; done
+          sha256sum -c SHA256SUMS.txt
+          curl -fsSL --retry 2 -o Garage-Deal.apk https://garage-and-deal.smokysmile256.chatgpt.site/Garage-Deal.apk
+          echo 'cfb1d1363b6b411ed685243fcf06aee0ae3ec20ecf574ab32398ad670b50c5fb  Garage-Deal.apk' | sha256sum -c -
+      - name: Boot Android 15 and verify the launch of all five apps
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager 'system-images;android-35;google_apis;x86_64' 'emulator' > setup.log
+          echo no | avdmanager create avd -f -n TestPhone -k 'system-images;android-35;google_apis;x86_64'
+          sudo setfacl -m u:$(whoami):rw /dev/kvm || sudo chown "$(whoami)" /dev/kvm
+          emulator -avd TestPhone -no-window -no-audio -gpu swiftshader_indirect -no-boot-anim -no-snapshot -no-metrics -cores 2 > emulator.log 2>&1 &
+          phone=$!
+          trap 'adb emu kill || true' EXIT
+          adb start-server
+          for i in {1..100}; do
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            kill -0 $phone || { tail -25 emulator.log; exit 1; }
+            sleep 3
+          done
+          adb shell input keyevent 82
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
+          for f in LudoNoir.apk NoirRemote.apk PoseAura.apk MemeFight.apk Garage-Deal.apk; do
+            echo "Testing $f"
+            "$aapt" dump badging "$f" > app.txt
+            pkg=$(awk -F "'" '/^package: name=/{print $2;exit}' app.txt)
+            entry=$(awk -F "'" '/^launchable-activity: name=/{print $2;exit}' app.txt)
+            adb install "$f"
+            adb shell am start -W -n "$pkg/$entry"
+            sleep 8
+            adb shell pidof "$pkg" || { adb logcat -b crash -d | tail -40; exit 1; }
+            adb shell uiautomator dump /sdcard/ui.xml >/dev/null || true
+            adb exec-out cat /sdcard/ui.xml > ui.xml
+            python3 -c 'import xml.etree.ElementTree as E; print([i.get("text")[:55] for i in E.parse("ui.xml").iter("node") if i.get("text")][:20])'
+            if [[ $f == LudoNoir.apk ]]; then grep -qi 'Play vs CPU' ui.xml; fi
+            if [[ $f == NoirRemote.apk ]]; then grep -qi 'Pair a table' ui.xml; fi
+            adb shell am force-stop "$pkg"
+          done
